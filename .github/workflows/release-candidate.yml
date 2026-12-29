@@ -35,6 +35,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # semantic-release reads all tags and commits
+      # By GitHub's docs, a workflow's token can't create a release on a commit whose
+      # workflows differ from main's. Say so now, not after everything is built.
+      - name: Check that the workflows are the same as on main
+        run: |
+          git diff --quiet origin/main HEAD -- .github/workflows \
+            || { echo "::error::.github/workflows differs from main, so GitHub may refuse the pre-release. Merge workflow changes into main first, then rebase this branch: see \"Trying a release first\" in docs/releasing.md."; exit 1; }
       - run: .github/scripts/seed-first-version.sh
       - uses: ./.github/actions/setup
       - id: next

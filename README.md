@@ -33,8 +33,10 @@ HACS shows new versions as updates.
 
 ### By hand
 
-1. Download `zeta-ha-cards.js` from the [latest release](https://github.com/erwstout/zeta-ha-cards/releases/latest) into `/config/www`.
+1. Download `zeta-ha-cards.js` from the [latest release](https://github.com/erwstout/zeta-ha-cards/releases/latest) into `/config/www`. If you had to create the `www` folder, restart Home Assistant.
 2. In Settings → Dashboards → ⋮ → Resources, add `/local/zeta-ha-cards.js` as a **JavaScript module**.
+
+To update, replace the file and change the resource to `/local/zeta-ha-cards.js?2` (then `?3`, and so on), or the browser keeps the old one.
 
 ## Working on the cards
 

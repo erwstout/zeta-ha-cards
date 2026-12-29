@@ -25,7 +25,7 @@ CI runs the same checks.
 
 Copy `dist/zeta-ha-cards.js` to `/config/www` and add it as a resource ([steps](../README.md#by-hand)). After each new build, change the resource's address (`/local/zeta-ha-cards.js?2`), or the browser keeps the old file. The browser's console shows which version is loaded.
 
-Without a computer at hand, use a [release candidate](releasing.md#trying-a-release-first) instead.
+Without a computer at hand, use a [release candidate](releasing.md#installing-a-candidate) instead.
 
 ## Code
 

@@ -48,10 +48,19 @@ A later merge waits behind an unanswered run. Reject the older run, then approve
 A release branch ships several PRs as one release, and lets you try them in Home Assistant before that.
 
 1. Create `release/<version>` from `main` (e.g. `release/0.2.0`). Change the PRs' base to it and squash-merge them there.
-2. Each push to the branch runs CI, then publishes a pre-release such as `0.2.0-rc.7`. It needs no approval, and HACS doesn't offer it as a normal update. To install it: HACS → ZETA cards → ⋮ → Redownload, then pick the version.
+2. Each push to the branch runs CI, then publishes a pre-release such as `0.2.0-rc.7`. It needs no approval, and HACS doesn't offer it as a normal update. [How to install it](#installing-a-candidate).
 3. Open a PR from the branch to `main` and use **Rebase and merge**, so every change gets its own line in the changelog. Once approved, that publishes the version.
 
 The commits decide the version, not the branch name. If they differ, the candidate's run fails and says which version it should be. To update the branch, rebase it on `main`.
+
+Changes to `.github/workflows` (Dependabot's `ci:` PRs too) go straight to `main`, where they release nothing. Then rebase the release branch. GitHub's docs say a workflow can't publish a pre-release from a branch whose workflows differ from `main`, so the candidate's run stops early if they do.
+
+### Installing a candidate
+
+- **Before 0.1.0 is out:** HACS can't add this repository yet, since it skips pre-releases and finds no built file on `main`. Download `zeta-ha-cards.js` from the pre-release on the [releases page](https://github.com/erwstout/zeta-ha-cards/releases) and install it [by hand](../README.md#by-hand).
+- **After that:** HACS → ZETA cards → ⋮ → Redownload, then pick the version. To get candidates as updates, turn on the repository's [pre-release switch](https://hacs.xyz/docs/use/entities/switch/) in Home Assistant. That entity is disabled at first.
+
+Once HACS has the cards, remove the copy you installed by hand and its resource, or both load.
 
 ## Protecting main
 
