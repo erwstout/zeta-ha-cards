@@ -1,0 +1,74 @@
+name: Release candidate
+
+# Every push to a release/* branch becomes a pre-release, e.g. 0.2.0-rc.7, to try
+# in Home Assistant before it's released. HACS only offers it to people who ask
+# for pre-releases. Order: ask for the version it would become (dry run) → CI →
+# build → pre-release. The changelog and the latest release don't change.
+# Merging the release PR into main does that (release.yml).
+on:
+  push:
+    branches: ["release/**"]
+
+# The newest push to a branch wins. Deleting a branch can count as a push.
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  version:
+    name: Next version
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the dry run checks it may push the tag; the first run seeds v0.0.0
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # semantic-release reads all tags and commits
+      - run: .github/scripts/seed-first-version.sh
+      - uses: ./.github/actions/setup
+      - id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/next-version.mjs
+
+  ci:
+    name: CI
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/ci.yml
+
+  prerelease:
+    name: Pre-release
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the pre-release and its tag
+    env:
+      CANDIDATE: ${{ needs.version.outputs.version }}-rc.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+        env:
+          ZETA_CARDS_VERSION: ${{ env.CANDIDATE }}
+      - run: .github/scripts/check-build.sh "$CANDIDATE"
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$CANDIDATE" dist/zeta-ha-cards.js --prerelease --target "$GITHUB_SHA" \
+            --title "ZETA cards $CANDIDATE" --notes "A candidate to try before the release, from \`$GITHUB_REF_NAME\`."

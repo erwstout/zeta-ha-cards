@@ -1,0 +1,126 @@
+name: Release
+
+# semantic-release picks the version from Conventional Commits on main
+# (fix → patch, feat → minor; while 0.x a breaking change is also minor).
+# Order: ask for the next version (dry run) → CI → wait for the owner's approval →
+# build the file → then commit CHANGELOG.md, tag main and create the GitHub
+# release with the file. HACS offers it as an update from then on.
+# Pushes with no fix/feat/perf/revert commits release nothing.
+# After a failure, "Re-run failed jobs" picks up where it stopped.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One release at a time; never cancel a publish halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  version:
+    name: Next version
+    if: github.ref == 'refs/heads/main' # "Run workflow" can be started on any branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the dry run checks it may push the tag; the first run seeds v0.0.0
+      actions: read # the release environment's rules
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # semantic-release reads all tags and commits
+      # This job is in no environment, so it only sees repository secrets.
+      - name: Check that other branches can't read the release key
+        env:
+          EXPOSED: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
+        run: '[ "$EXPOSED" = false ] || { echo "::error::RELEASE_DEPLOY_KEY is a repository secret, which any branch can read. Replace the key and save it in the release-push environment only: see \"Protecting main\" in docs/releasing.md."; exit 1; }'
+      - run: .github/scripts/seed-first-version.sh
+      - uses: ./.github/actions/setup
+      - id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/next-version.mjs
+      - name: Check that releases wait for approval
+        if: steps.next.outputs.version != ''
+        run: .github/scripts/check-release-approval.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  ci:
+    name: CI
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/ci.yml
+
+  approve:
+    name: Owner's approval
+    needs: [version, ci]
+    # Waits here for the owner. The release job needs this one, so nothing is
+    # published before that.
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "Approved."
+
+  release:
+    name: Build, tag and publish
+    needs: [version, approve]
+    # Only holds the key below, and only for main. It asks for no approval:
+    # approve already waited for that.
+    environment: release-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # the release-push environment's rules
+      contents: write # tag, the release commit, GitHub release
+      issues: write # "released in" comments
+      pull-requests: write
+      # Signed build provenance on the file.
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+        env:
+          ZETA_CARDS_VERSION: ${{ env.VERSION }}
+      - run: .github/scripts/check-build.sh "$VERSION"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/zeta-ha-cards.js
+      # main only takes pull requests, except from this deploy key. It never
+      # expires, so it is only on disk from here on, after the install and the build.
+      - name: Push with the release key
+        run: .github/scripts/set-up-release-push.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      # If main moved since the dry run it does nothing: that push's run releases both.
+      # Keep the [skip ci] in .releaserc.json: unlike the job's token, a deploy
+      # key's push starts workflows.
+      - run: pnpm exec semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Check that the release is out
+        run: .github/scripts/finish-github-release.sh "$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-key"
