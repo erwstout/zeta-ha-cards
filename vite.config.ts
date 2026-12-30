@@ -1,8 +1,18 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
-// Lit's license asks for its text in every copy, and people only get this one file.
-const litLicense = readFileSync(new URL("./node_modules/lit/LICENSE", import.meta.url), "utf8").trim();
+// These licenses ask for their text in every copy, and people only get this one file.
+const license = (dependency: string) => readFileSync(new URL(`./node_modules/${dependency}/LICENSE`, import.meta.url), "utf8").trim();
+const banner = `/*! ZETA cards: MIT license, https://github.com/erwstout/zeta-ha-cards
+
+Includes Lit (https://lit.dev):
+
+${license("lit")}
+
+Includes the font Bricolage Grotesque:
+
+${license("@fontsource/bricolage-grotesque")}
+*/`;
 
 // HACS installs one file, named like the repository, so everything (Lit included) goes in it.
 export default defineConfig({
@@ -17,7 +27,7 @@ export default defineConfig({
       fileName: () => "zeta-ha-cards.js",
     },
     rolldownOptions: {
-      output: { banner: `/*! ZETA cards: MIT license, https://github.com/erwstout/zeta-ha-cards\n\nIncludes Lit (https://lit.dev):\n\n${litLicense}\n*/` },
+      output: { banner },
     },
   },
   test: {
