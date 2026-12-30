@@ -72,7 +72,7 @@ Once HACS has the cards, remove the copy you installed by hand and its resource,
 2. In Settings → Deploy keys, add the public key and tick **Allow write access**. Every deploy key with write access gets past the rule, so keep this the only one.
 3. In Settings → Environments, make an environment named `release-push` (or open it, if a release already created it). Under **Deployment branches and tags**, allow only the branch `main`. Add no reviewers. Add the private key as an **environment** secret named `RELEASE_DEPLOY_KEY`, not a repository secret: any branch can read those.
 4. Delete both key files.
-5. Try the key: Actions → **Release key** → **Run workflow**. It publishes nothing. Go on only when it passes.
+5. Try the key: Actions → **Release key** → **Run workflow**. It also checks the approval setup, and publishes nothing. Go on only when it passes.
 6. In Settings → Rules → Rulesets, make a branch rule for the default branch:
 
    | Setting | Value |
