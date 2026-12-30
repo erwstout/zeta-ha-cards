@@ -35,8 +35,12 @@ TypeScript 7 and [Lit](https://lit.dev), bundled into one file by Vite.
 | --- | --- |
 | [`src/index.ts`](../src/index.ts) | The entry: imports every card |
 | [`src/home-assistant.ts`](../src/home-assistant.ts) | The parts of Home Assistant's card API that the cards use, and `registerCard` |
+| [`src/sensors.ts`](../src/sensors.ts) | ZETA's sensors: their entity ids, and reading them |
+| [`src/zeta-card.ts`](../src/zeta-card.ts) | What the cards share: finding sensors, "Can't reach ZETA", the look |
+| [`src/now-playing-card.ts`](../src/now-playing-card.ts), [`src/stats-card.ts`](../src/stats-card.ts) | The cards |
+| [`src/font.ts`](../src/font.ts) | The title font, inside the built file |
 
-A card is a Lit element that calls `registerCard` with a type starting with `zeta-`. Never rename a type once it is released: people's dashboards name it.
+A card is a Lit element that calls `registerCard` with a type starting with `zeta-`. Never rename a type once it is released: people's dashboards name it. The same goes for the options in its config.
 
 ## Commit messages
 
