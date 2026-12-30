@@ -1,5 +1,5 @@
 import type { HassEntity } from "home-assistant-js-websocket";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { CardConfig, HomeAssistant } from "./home-assistant";
 import { NowPlayingCard } from "./now-playing-card";
 import { sensorIds } from "./sensors";
@@ -64,31 +64,29 @@ describe.each([
 ])("%s", (_name, make, main) => {
   test("says when ZETA is off, or was never there", async () => {
     for (const state of ["unavailable", "unknown"]) {
-      expect(text(await show(make(), hassWith({ [main]: entity(state) })))).toContain("Can’t reach ZETA");
+      const away = Object.fromEntries(Object.keys(states).map((id) => [id, entity(state)]));
+      expect(text(await show(make(), hassWith(away)))).toContain("Can’t reach ZETA");
     }
     expect(text(await show(make(), { states: {} }))).toContain("Can’t find ZETA");
   });
 
   test("draws again only for its own sensors and the user's settings", async () => {
     const card = await show(make());
-    const drawn = () => card.updateComplete.then(() => card.shadowRoot?.querySelector("ha-card")?.textContent);
-    const before = await drawn();
-    card.hass = hassWith({ "light.kitchen": entity("on") });
-    expect(await drawn()).toBe(before);
-    card.hass = hassWith({ [main]: entity("unavailable") });
-    expect(await drawn()).not.toBe(before);
-    card.hass = hassWith({}, { themes: { darkMode: false } });
-    await drawn();
-    expect(card.hasAttribute("light")).toBe(true);
-    card.hass = hassWith({}, { themes: { darkMode: true } });
-    await drawn();
-    expect(card.hasAttribute("light")).toBe(false);
+    const render = vi.spyOn(card as unknown as { render(): unknown }, "render");
+    const draws = async (hass: HomeAssistant) => {
+      render.mockClear();
+      card.hass = hass;
+      await card.updateComplete;
+      return render.mock.calls.length;
+    };
+    expect(await draws(hassWith({ "light.kitchen": entity("on") }))).toBe(0);
+    expect(await draws(hassWith({ [main]: entity("5") }))).toBe(1);
+    expect(await draws(hassWith({ [main]: entity("5") }, { locale: { language: "en", number_format: "decimal_comma" } }))).toBe(1);
   });
 
   test("finds renamed sensors, and refuses a config it can't read", async () => {
     const [key] = Object.entries(sensorIds).find(([, id]) => id === main)!;
-    const renamed: HomeAssistant["states"] = { ...hassWith().states, "sensor.mine": states[main]! };
-    delete renamed[main];
+    const renamed: HomeAssistant["states"] = { "sensor.mine": states[main]! };
     expect(text(await show(make(), { states: renamed }))).toContain("Can’t find ZETA");
     expect(text(await show(make(), { states: renamed }, { entities: { [key]: "sensor.mine" } }))).not.toContain("Can’t find ZETA");
     // The editor leaves an emptied field as "".
@@ -172,7 +170,17 @@ describe("Stats", () => {
     for (const stats of ["backlog", ["nope"], [1]]) expect(() => new StatsCard().setConfig({ type: "custom:test", stats } as never)).toThrow("stats");
   });
 
-  test("keeps the others when one sensor is gone", async () => {
+  test("shows numbers the way the user's profile says", async () => {
+    const backlog = async (number_format: string) =>
+      text(await show(new StatsCard(), hassWith({}, { locale: { language: "en", number_format } }), { stats: ["backlog"] }));
+    expect(await backlog("language")).toContain("1,042");
+    expect(await backlog("decimal_comma")).toContain("1.042");
+    expect(await backlog("none")).toContain("1042");
+  });
+
+  test("keeps the others when one sensor is gone, even the first", async () => {
+    const { [sensorIds.backlog]: _, ...rest } = states;
+    expect(text(await show(new StatsCard(), { ...hassWith(), states: rest }))).toBe("– in your backlog 11 finished this year 6.5 h played this week");
     expect(text(await show(new StatsCard(), hassWith({ [sensorIds.week]: entity("unavailable") })))).toBe(
       "1,042 in your backlog 11 finished this year – played this week",
     );

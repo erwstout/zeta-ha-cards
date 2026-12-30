@@ -22,6 +22,11 @@ export class StatsCard extends ZetaCard<Config> {
     return first ? [first, ...rest] : allStats;
   }
 
+  /** One that's missing is a dash. */
+  protected mainSensors() {
+    return this.sensors();
+  }
+
   static getStubConfig() {
     return {};
   }
@@ -63,19 +68,22 @@ export class StatsCard extends ZetaCard<Config> {
     </ha-card>`;
   }
 
-  private renderStat(stat: Stat, size = ""): TemplateResult {
+  private renderStat(stat: Stat, size: "big" | "" = ""): TemplateResult {
+    const { value, unit } = this.value(stat);
+    // About how many digits wide it is. The large number's unit is half their size.
+    const digits = value.length + (unit ? (unit.length + 1) / (size === "big" ? 2 : 1) : 0);
     return html`<button class=${size} @click=${() => openDetails(this, this.entityId(stat))}>
-      <span class="number">${this.value(stat)}</span> <span class="what">${stats[stat]}</span>
+      <span class="number" style="--digits: ${digits}">${value}${unit ? html`<span class="unit"> ${unit}</span>` : null}</span> <span class="what">${stats[stat]}</span>
     </button>`;
   }
 
-  private value(stat: Stat) {
+  private value(stat: Stat): { value: string; unit: string } {
     const entity = this.entity(stat);
     const value = entity && !isAway(entity) ? Number(entity.state) : Number.NaN;
-    if (Number.isNaN(value)) return "–";
+    if (Number.isNaN(value)) return { value: "–", unit: "" };
     // People can have Home Assistant show the hours in another unit.
     const unit: unknown = stat === "week" ? entity?.attributes.unit_of_measurement : null;
-    return html`${this.formatNumber(value)}${unit ? html`<span class="unit"> ${unit}</span>` : null}`;
+    return { value: this.formatNumber(value), unit: typeof unit === "string" ? unit : "" };
   }
 
   static override styles = [
@@ -115,20 +123,24 @@ export class StatsCard extends ZetaCard<Config> {
         white-space: nowrap;
       }
       .big .number {
+        /* As large as fits: a digit is about 0.6 of the font size wide. */
+        --largest: 76px;
+        --room: 38cqw;
         color: var(--accent);
-        font-size: 76px;
-        line-height: 68px;
+        font-size: min(var(--largest), var(--room) / (var(--digits) * 0.6));
+        line-height: 0.9;
         letter-spacing: -0.03em;
       }
       .one .big .number {
-        font-size: 52px;
-        line-height: 50px;
+        --largest: 52px;
+        --room: calc(100cqw - 34px);
+        line-height: 0.96;
       }
       .number .unit {
         display: inline;
       }
       .big .unit {
-        font-size: 28px;
+        font-size: 0.5em;
         line-height: 0;
         letter-spacing: 0;
       }
@@ -146,6 +158,12 @@ export class StatsCard extends ZetaCard<Config> {
           grid-template-columns: 1fr;
           gap: 12px;
           padding: 14px 16px;
+        }
+        .stats:not(.one) .number {
+          --room: calc(100cqw - 34px);
+        }
+        .rest .number {
+          font-size: min(28px, var(--room) / (var(--digits) * 0.6));
         }
         .rest {
           padding: 12px 0 0;

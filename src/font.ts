@@ -11,6 +11,8 @@ const LATIN_EXT =
 
 /** ZETA's title font, from this file: the cards load nothing from the internet. On the page, since a card's own styles can't add a font. */
 export function loadFont(): void {
+  // This file was loaded twice.
+  if ([...document.fonts].some(({ family }) => family.replaceAll('"', "") === DISPLAY_FONT)) return;
   for (const [url, unicodeRange] of [
     [latin, LATIN],
     [latinExt, LATIN_EXT],

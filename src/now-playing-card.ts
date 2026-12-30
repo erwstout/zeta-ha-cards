@@ -52,6 +52,10 @@ export class NowPlayingCard extends ZetaCard<Config> {
     return ["playing", "cover", "up_next"] as const;
   }
 
+  protected mainSensors() {
+    return ["playing"] as const;
+  }
+
   static getStubConfig() {
     return {};
   }
@@ -173,14 +177,9 @@ export class NowPlayingCard extends ZetaCard<Config> {
         --track: rgb(255 255 255 / 0.28);
       }
       .art,
-      .art::after,
       button {
         position: absolute;
         inset: 0;
-      }
-      .art::after {
-        content: "";
-        background: linear-gradient(0deg, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.76) 28%, rgb(0 0 0 / 0.4) 46%, rgb(0 0 0 / 0) 66%);
       }
       img {
         display: block;
@@ -197,10 +196,20 @@ export class NowPlayingCard extends ZetaCard<Config> {
       }
       .text {
         position: absolute;
-        inset: auto 18px 18px;
+        inset: auto 0 0;
         display: flex;
         flex-direction: column;
         gap: 12px;
+        /* The shade goes with the text, however many lines the title takes. The label starts right under --fade. */
+        --fade: 120px;
+        padding: var(--fade) 18px 18px;
+        background: linear-gradient(
+          0deg,
+          rgb(0 0 0 / 0.9),
+          rgb(0 0 0 / 0.62) calc(100% - var(--fade)),
+          rgb(0 0 0 / 0.25) calc(100% - var(--fade) / 2),
+          rgb(0 0 0 / 0)
+        );
       }
       .label {
         color: var(--accent);
@@ -246,7 +255,8 @@ export class NowPlayingCard extends ZetaCard<Config> {
       /* Half a phone wide: a small tile. */
       @container (width < 300px) {
         .text {
-          inset: auto 12px 12px;
+          --fade: 64px;
+          padding: var(--fade) 12px 12px;
           gap: 8px;
         }
         .bar {
@@ -277,9 +287,6 @@ export class NowPlayingCard extends ZetaCard<Config> {
           border-radius: 8px;
           background: var(--track);
         }
-        :host([low]) .art::after {
-          content: none;
-        }
         :host([low]) .no-cover {
           height: 100%;
           color: var(--muted);
@@ -287,6 +294,8 @@ export class NowPlayingCard extends ZetaCard<Config> {
         :host([low]) .text {
           position: static;
           flex: 1;
+          padding: 0;
+          background: none;
           justify-content: space-between;
           min-width: 0;
           gap: 4px;

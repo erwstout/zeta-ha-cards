@@ -1,7 +1,7 @@
 import { type CSSResultGroup, css, html, LitElement, type PropertyValues, type TemplateResult, unsafeCSS } from "lit";
 import { property, state } from "lit/decorators.js";
 import { DISPLAY_FONT } from "./font";
-import type { Card, CardConfig, FormField, HomeAssistant } from "./home-assistant";
+import { type Card, type CardConfig, type FormField, formatNumber, type HomeAssistant } from "./home-assistant";
 import { type EntityConfig, isAway, type SensorKey, sensorIds } from "./sensors";
 
 const sensorNames: Record<SensorKey, string> = {
@@ -22,8 +22,10 @@ export abstract class ZetaCard<Config extends ZetaCardConfig> extends LitElement
   @property({ attribute: false }) hass?: HomeAssistant;
   @state() protected config?: Config;
 
-  /** The sensors on the card. The first one stands for ZETA: without it there is nothing to show. */
-  protected abstract sensors(): readonly [SensorKey, ...SensorKey[]];
+  /** The sensors on the card. */
+  protected abstract sensors(): readonly SensorKey[];
+  /** Those it can't do without: with none of them, there is nothing to show. */
+  protected abstract mainSensors(): readonly SensorKey[];
   protected abstract renderCard(hass: HomeAssistant): TemplateResult;
 
   setConfig(config: Config): void {
@@ -48,7 +50,7 @@ export abstract class ZetaCard<Config extends ZetaCardConfig> extends LitElement
   }
 
   protected formatNumber(value: number): string {
-    return value.toLocaleString(this.hass?.locale?.language, { maximumFractionDigits: 1 });
+    return formatNumber(value, this.hass?.locale);
   }
 
   /** Home Assistant sets `hass` on every change in the house: only draw again for ZETA's. */
@@ -57,23 +59,20 @@ export abstract class ZetaCard<Config extends ZetaCardConfig> extends LitElement
     if (changed.size > 1 || !before || !this.hass) return true;
     const now = this.hass;
     return (
-      before.themes?.darkMode !== now.themes?.darkMode ||
+      before.locale?.number_format !== now.locale?.number_format ||
       before.locale?.language !== now.locale?.language ||
       this.sensors().some((key) => before.states[this.entityId(key)] !== now.states[this.entityId(key)])
     );
   }
 
-  protected override willUpdate(): void {
-    this.toggleAttribute("light", this.hass?.themes?.darkMode === false);
-  }
-
   protected override render() {
     if (!this.hass || !this.config) return html``;
-    const [main] = this.sensors();
-    const entity = this.entity(main);
-    const problem = !entity
-      ? this.message("Can’t find ZETA", `Turn on Sensors in ZETA’s Settings. If you renamed ${this.entityId(main)}, pick it in this card’s settings.`)
-      : isAway(entity)
+    const found = this.mainSensors()
+      .map((key) => this.entity(key))
+      .filter((entity) => entity !== undefined);
+    const problem = !found.length
+      ? this.message("Can’t find ZETA", "Turn on Sensors in ZETA’s Settings, or pick renamed ones in this card’s settings.")
+      : found.every(isAway)
         ? this.message("Can’t reach ZETA", "Check that ZETA is running and its sensors are on.")
         : null;
     this.toggleAttribute("message", !!problem);
@@ -94,14 +93,21 @@ export abstract class ZetaCard<Config extends ZetaCardConfig> extends LitElement
   static override styles: CSSResultGroup = css`
     :host {
       --display: ${unsafeCSS(JSON.stringify(DISPLAY_FONT))}, var(--ha-font-family-body, Roboto), sans-serif;
-      --accent: #c8f560;
+      --accent: var(--primary-text-color);
       --muted: var(--secondary-text-color);
       --track: color-mix(in srgb, var(--primary-text-color) 20%, transparent);
       display: block;
       height: 100%;
     }
-    :host([light]) {
-      --accent: #465c0c;
+    /*
+     * Lime (#c8f560) where the theme's text is light, dark olive (#465c0c) where it is dark: in between, the lightness of
+     * the text is stretched to 0 or 1. Home Assistant's own "dark mode" isn't right for every theme.
+     */
+    @supports (color: oklch(from red l c h)) {
+      :host {
+        --light-text: clamp(0, (l - 0.6) * 1000, 1);
+        --accent: oklch(from var(--primary-text-color) calc(0.441 + 0.469 * var(--light-text)) calc(0.104 + 0.077 * var(--light-text)) 124.5);
+      }
     }
     ha-card {
       box-sizing: border-box;
@@ -140,6 +146,10 @@ export abstract class ZetaCard<Config extends ZetaCardConfig> extends LitElement
       padding: 18px;
     }
     .message p {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 5;
       margin-top: 4px;
       color: var(--muted);
     }
@@ -159,9 +169,16 @@ export abstract class ZetaCard<Config extends ZetaCardConfig> extends LitElement
       .message {
         flex-direction: column;
         align-items: flex-start;
-        justify-content: center;
+        justify-content: safe center;
         gap: 8px;
         padding: 12px;
+      }
+      .disc {
+        width: 40px;
+        height: 40px;
+      }
+      .disc + div p {
+        -webkit-line-clamp: 2;
       }
       .message h2 {
         font-size: 20px;

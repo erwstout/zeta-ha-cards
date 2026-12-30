@@ -4,9 +4,8 @@ import type { HassEntities } from "home-assistant-js-websocket";
 
 export interface HomeAssistant {
   states: HassEntities;
-  /** The user's choice of dark or light, with "auto" worked out. */
-  themes?: { darkMode?: boolean };
-  locale?: { language?: string };
+  /** From the user's profile. */
+  locale?: { language?: string; number_format?: string };
   /** Makes a path of Home Assistant's a full address, for dashboards shown elsewhere (Cast). */
   hassUrl?(path: string): string;
 }
@@ -74,6 +73,23 @@ export function registerCard(card: new () => Card, listing: CardListing): void {
   customElements.define(listing.type, card);
   window.customCards ??= [];
   window.customCards.push(listing);
+}
+
+/** The languages that stand for each number format in a user's profile, as in Home Assistant's own cards. Others follow the user's language. */
+const numberLocales: Record<string, string[] | undefined> = {
+  comma_decimal: ["en-US", "en"],
+  decimal_comma: ["de", "es", "it"],
+  space_comma: ["fr", "sv", "cs"],
+  quote_decimal: ["de-CH", "de"],
+  none: ["en-US"],
+  system: undefined,
+};
+
+/** A number the way the user's profile says, to one decimal. */
+export function formatNumber(value: number, locale: HomeAssistant["locale"]): string {
+  const format = locale?.number_format ?? "language";
+  const languages = Object.hasOwn(numberLocales, format) ? numberLocales[format] : locale?.language;
+  return value.toLocaleString(languages, { maximumFractionDigits: 1, useGrouping: format !== "none" });
 }
 
 /** Opens Home Assistant's dialog with an entity's details and history. */
